@@ -7,3 +7,6 @@
 .language-switch{display:flex;flex:none;align-items:center;gap:2px;font:10px var(--mono);white-space:nowrap}.language-switch button{border:1px solid var(--line);background:transparent;color:var(--muted);padding:7px 8px}.language-switch button[aria-pressed=true]{color:var(--bright);border-color:var(--accent)}
 html[lang=ja] .hero h1{font-family:var(--body);font-size:clamp(27px,4.1vw,62px);letter-spacing:-.065em;line-height:1.18}html[lang=ja] h2{font-family:var(--body);font-size:clamp(30px,4vw,54px);letter-spacing:-.045em;line-height:1.2}.section-heading h2,.figure-bottom{white-space:pre-line}html[lang=ja] .lead{line-height:1.85}html[lang=ja] .eyebrow,html[lang=ja] .label{letter-spacing:.08em}
 @media(max-width:950px){.nav{gap:12px}.nav nav{gap:12px}.nav-download{padding-inline:9px}.language-switch button{padding-inline:6px}}@media(max-width:640px){.nav{gap:7px}.nav .brand img{width:90px}.nav-download{display:none}.language-switch{margin-left:auto}.menu{padding:8px}html[lang=ja] .hero h1{font-size:clamp(26px,7.9vw,48px)}html[lang=ja] .ribbon .shell{font-size:8px}.language-switch button{padding:7px 8px}}
+
+#network-details{overflow-wrap:anywhere;margin:0 0 12px;font-size:11px;}
+#network-details[hidden]{display:none;}

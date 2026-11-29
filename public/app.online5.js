@@ -10,13 +10,13 @@ function element(tag,text,cls){const e=document.createElement(tag);if(text!==und
 async function fetchJSON(url,limit=262144,timeout=6500){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
   try{
-    const response=await fetch(url,{signal:controller.signal,credentials:'omit',headers:{Accept:'application/json'},cache:'no-cache'});
-    if(!response.ok)throw Error('HTTP '+response.status);
+    const response=await fetch(url,{signal:controller.signal,credentials:'omit',headers:{Accept:'application/json'},cache:'no-store'});
+    if(!response.ok){let reason='';const proxy=response.headers.get('x-kcia-directory-proxy');if(proxy){try{const d=await response.json();if(typeof d.error==='string')reason=' ('+proxy+': '+d.error.slice(0,120)+')';}catch{reason=' ('+proxy+')';}}else if(url==='/api/rooms')reason=' (no KCIA proxy marker; check deployed route)';throw Error('HTTP '+response.status+reason);}
     const length=Number(response.headers.get('content-length')||0);if(length>limit)throw Error('Response too large');
-    if(!response.body){const raw=await response.text();if(raw.length>limit)throw Error('Response too large');return JSON.parse(raw);}
+    if(!response.body){const raw=await response.text();if(raw.length>limit)throw Error('Response too large');try{return JSON.parse(raw);}catch{throw Error('Not JSON (static HTML or incorrect API route)');}}
     const reader=response.body.getReader(),decoder=new TextDecoder();let bytes=0,raw='';
     try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>limit){await reader.cancel();throw Error('Response too large');}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}
-    return JSON.parse(raw);
+    try{return JSON.parse(raw);}catch{throw Error('Not JSON (static HTML or incorrect API route)');}
   }finally{clearTimeout(timer);}
 }
 function parseRooms(data){
@@ -27,6 +27,7 @@ function parseRooms(data){
   }).sort((a,b)=>b.online-a.online||(b.seconds??0)-(a.seconds??0)||a.id.localeCompare(b.id));
 }
 let rooms=null,lastSuccess=null,refreshing=false,page=0;
+let networkError='';
 const pageSize=8;
 let networkStatus='connecting';
 function hours(s){return s===null?'—':s>=3600?t('hourUnit',{n:fmt.format(Math.round(s/3600*10)/10)}):t('minutes',{n:fmt.format(Math.floor(s/60))});}
@@ -42,7 +43,7 @@ function renderRooms(){
   }
   $('model-count').textContent=t('count',{shown:fmt.format(filtered.length),total:fmt.format(rooms.length)});$('page-number').textContent=`${page+1} / ${pages}`;$('prev-models').disabled=page===0;$('next-models').disabled=page>=pages-1;
 }
-function renderNetworkState(){const s=$('network-state');s.textContent=t(networkStatus);s.className='state '+(networkStatus==='live'?'live':networkStatus==='connecting'?'':'stale');$('network-time').textContent=lastSuccess?t(networkStatus==='live'?'updated':'lastUpdate',{time:timeFormat.format(lastSuccess)}):t(networkStatus==='connecting'?'directory':'awaiting');}
+function renderNetworkState(){const s=$('network-state');s.title=networkError;const detail=$('network-details');if(detail){detail.hidden=!networkError;detail.textContent=networkError;}s.textContent=t(networkStatus);s.className='state '+(networkStatus==='live'?'live':networkStatus==='connecting'?'':'stale');$('network-time').textContent=lastSuccess?t(networkStatus==='live'?'updated':'lastUpdate',{time:timeFormat.format(lastSuccess)}):t(networkStatus==='connecting'?'directory':'awaiting');}
 function updateStats(){
   $('stat-online').textContent=fmt.format(rooms.reduce((n,r)=>n+r.online,0));$('stat-models').textContent=fmt.format(rooms.length);
   const reported=rooms.filter(r=>r.seconds!==null);$('stat-hours').textContent=!rooms.length?'0':reported.length===rooms.length?fmt.format(Math.round(reported.reduce((n,r)=>n+r.seconds,0)/3600*10)/10):'—';
@@ -50,9 +51,18 @@ function updateStats(){
 async function refreshNetwork(){
   if(refreshing)return;refreshing=true;$('refresh-network').disabled=true;
   try{
-    let data;try{data=await fetchJSON('/api/rooms');}catch{data=await fetchJSON(SIGNAL);}
-    rooms=parseRooms(data);lastSuccess=new Date();updateStats();networkStatus='live';renderNetworkState();
-  }catch{
+    // Static hosts can return their HTML fallback (or invalid JSON) with 200.
+    // Validate each response before considering an endpoint successful.
+    const endpoints=location.protocol==='file:'?[SIGNAL]:['/api/rooms',SIGNAL];
+    const failures=[];let fresh=null;
+    for(const url of endpoints){
+      try{fresh=parseRooms(await fetchJSON(url));break;}
+      catch(error){failures.push(url+': '+String(error?.message||error));}
+    }
+    if(fresh===null)throw Error(failures.join(' | '));
+    rooms=fresh;lastSuccess=new Date();networkError='';updateStats();networkStatus='live';renderNetworkState();
+  }catch(error){
+    networkError=String(error?.message||error);console.warn('KCIA room directory:',networkError);
     networkStatus=rooms===null?'unavailable':'stale';renderNetworkState();
   }finally{refreshing=false;$('refresh-network').disabled=false;renderRooms();}
 }
